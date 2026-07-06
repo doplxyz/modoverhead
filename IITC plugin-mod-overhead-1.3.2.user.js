@@ -3,9 +3,9 @@
 // @id             IITC-plugin-mod-overhead
 // @name           IITC plugin: MOD Viewer Over head
 // @category       d.org.addon
-// @version        1.3.1
+// @version        1.3.2
 // @namespace      https://github.com/IITC-CE/ingress-intel-total-conversion
-// @description    [1.3.1] Displays MODs above portals. ENL/RES faction filter, instant-apply settings, NONE indicator
+// @description    [1.3.2] Displays MODs above portals. ENL/RES faction filter, instant-apply settings, NONE indicator. Background overlay no longer widens the icon row
 // @match          https://intel.ingress.com/*
 // @grant          none
 // ==/UserScript==
@@ -23,6 +23,8 @@
   - データは localStorage にキャッシュ (デフォルト48時間で自動失効)
   - 表示レイヤーは pointer-events:none の専用ペインで、クリックを一切妨げない
   - 画像URLを設定すれば旧来のピクセルアート表示も再現可能
+  - 背景オーバーレイ(■)はレイアウト外(絶対配置)に描画するため、
+    ON/OFFで列の横幅・アイコン間隔は一切変化しない (背景同士の重なりは許容)
 
   [ Credits ]
   Layer implementation pattern based on: IITC plugin: PortalSlayer
@@ -454,8 +456,10 @@ function wrapper(plugin_info) {
     const fs = M.config.fontSize || 12;
     const iconOp = Math.max(0, Math.min(1, 1 - (M.config.iconOpacity || 0) / 100));
     const bgAlpha = Math.max(0, Math.min(1, 1 - (M.config.bgOpacity || 0) / 100));
-    const bgStyle = M.config.bgEnabled
-      ? 'background:' + M.hexToRgba(M.config.bgColor, bgAlpha) + ';padding:0 2px;border-radius:2px;'
+    // 背景■は絶対配置でチップの後ろに敷く (レイアウト幅に影響させない)。
+    // チップ間隔より広く張り出すので隣同士は重なるが、それは仕様として許容。
+    const bgHtml = M.config.bgEnabled
+      ? '<span class="mo-bg" style="background:' + M.hexToRgba(M.config.bgColor, bgAlpha) + ';"></span>'
       : '';
     const parts = [];
 
@@ -476,7 +480,7 @@ function wrapper(plugin_info) {
       }
 
       // 背景は独立した透過率 (rgba)、アイコン本体は opacity で透過
-      return '<span class="mo-group" style="' + bgStyle + '">' +
+      return '<span class="mo-group">' + bgHtml +
              '<span class="mo-icon" style="opacity:' + iconOp.toFixed(2) + ';">' + body + (countHtml || '') + '</span>' +
              '</span>';
     };
@@ -726,6 +730,7 @@ function wrapper(plugin_info) {
       '<label><input type="checkbox" id="mo-bg-enabled"' + (c.bgEnabled ? ' checked' : '') + '> 背景オーバーレイ (■) を表示</label>　' +
       '背景色: <input type="color" id="mo-bg-color" value="' + (c.bgColor || '#000000') + '"><br>' +
       '背景透過率: ' + M.opacitySelect('mo-bg-opacity', c.bgOpacity) +
+      '<div class="mo-hint">背景■はアイコンの後ろに敷かれるだけで、表示の横幅・間隔は変わりません (隣の背景と重なることがあります)。</div>' +
       '</div>' +
 
       '<div class="mo-section"><b>表示調整</b><br>' +
@@ -907,8 +912,13 @@ function wrapper(plugin_info) {
       '  text-align: center;' +
       '  pointer-events: none;' +
       '}' +
-      '.plugin-mod-overhead-marker .mo-group { margin: 0 1px; display: inline-block; }' +
-      '.plugin-mod-overhead-marker .mo-icon { display: inline-block; }' +
+      // チップ: 背景の有無に関わらず同一レイアウト (幅は中身の記号/画像だけで決まる)
+      '.plugin-mod-overhead-marker .mo-group { margin: 0 1px; display: inline-block; position: relative; z-index: 0; }' +
+      // 背景■: 絶対配置でアイコンの後ろに敷き、横は記号より少し広く張り出す。
+      // レイアウトに参加しないため列全体の横幅は背景OFF時と完全に一致する。
+      // 張り出し分は隣のチップの背景と重なるが、それは許容仕様。
+      '.plugin-mod-overhead-marker .mo-bg { position: absolute; left: -2px; right: -2px; top: -1px; bottom: -1px; border-radius: 2px; z-index: -1; pointer-events: none; }' +
+      '.plugin-mod-overhead-marker .mo-icon { display: inline-block; position: relative; }' +
       '.mod-overhead-settings { font-size: 14px; }' +
       '.mod-overhead-settings .mo-section { margin-bottom: 10px; padding: 6px; border: 1px solid #444; background: #1b1b1b; border-radius: 4px; }' +
       '.mod-overhead-settings .mo-hint { font-size: 11px; color: #aaa; margin: 4px 0; }' +
@@ -1002,7 +1012,7 @@ if (typeof GM_info !== 'undefined' && GM_info && GM_info.script) {
     description: GM_info.script.description
   };
 } else {
-  info.script = { name: 'IITC plugin: MOD Viewer Over head', version: '1.3.1', description: '[1.3.1] Displays MODs above portals' };
+  info.script = { name: 'IITC plugin: MOD Viewer Over head', version: '1.3.2', description: '[1.3.2] Displays MODs above portals' };
 }
 script.appendChild(document.createTextNode('(' + wrapper + ')(' + JSON.stringify(info) + ');'));
 (document.body || document.head || document.documentElement).appendChild(script);

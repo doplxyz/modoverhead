@@ -3,9 +3,9 @@
 // @id             IITC-plugin-mod-overhead
 // @name           IITC plugin: MOD Viewer Over head
 // @category       d.org.addon
-// @version        1.3.4
+// @version        1.3.5
 // @namespace      https://github.com/IITC-CE/ingress-intel-total-conversion
-// @description    [1.3.4] Displays MODs above portals. Slot-order-based grouping, toggleable empty-slot □ mark, map-corner clear-in-view button (❎)
+// @description    [1.3.5] Displays MODs above portals. Slot-order-based grouping, toggleable empty-slot □ mark, map-corner clear-in-view button (❎)
 // @match          https://intel.ingress.com/*
 // @grant          none
 // ==/UserScript==
@@ -18,7 +18,7 @@
   - 各MODごとに 記号 / 色 / 表示ON-OFF を個別設定可能
   - ENL/RES/その他の陣営フィルタに対応
   - MOD未装着スロットの「□」表示に対応 (実際のスロット位置ごとにマーキング、ON/OFF切替可能)
-  - MODの表示順序は実際のスロット順に準拠 (グルーピング時は最も左のスロットを優先。□も同様に扱われる)
+  - MODの表示順序は実際のスロット順に準拠 (グルーピング時は最も左のスロットを優先。未装着スロットの□はまとめず実スロット位置を維持)
   - 設定はすべて変更と同時に即時適用・保存される
   - 設定とMOD配置データはそれぞれJSONでエクスポート/インポート可能
   - データは localStorage にキャッシュ (デフォルト48時間で自動失効)
@@ -431,6 +431,9 @@ function wrapper(plugin_info) {
   // [2] 並び順は実際のスロット順 (mods配列の出現順) に準拠し、
   //     まとめた際の優先順位は最も左のスロット (=最初に出現した位置) とする。
   //     例: CPS, RPS, VRPS, CPS -> CPSx2, RPS, VRPS
+  // [3] 未装着スロット (NONE_KEY) はグルーピング対象外とし、実際のスロット位置を
+  //     そのまま維持する。まとめてしまうと □ が本来と異なる位置 (最左スロット) に
+  //     寄ってしまうため。例: 空, CPS, RPS, 空 -> 空, CPS, RPS, 空 (空同士はまとめない)
   M.buildGroups = function(mods) {
     const counts = {};
     const firstIndex = {};
@@ -438,14 +441,18 @@ function wrapper(plugin_info) {
       const k = mods[i].k;
       const conf = M.config.mods[k];
       if (conf && conf.on === false) continue; // 個別フィルタ
-      counts[k] = (counts[k] || 0) + 1;
-      if (!(k in firstIndex)) firstIndex[k] = i;
+      // 未装着スロットはスロット位置ごとに独立したグループとして扱う
+      const groupKey = (k === NONE_KEY) ? (NONE_KEY + '#' + i) : k;
+      counts[groupKey] = (counts[groupKey] || 0) + 1;
+      if (!(groupKey in firstIndex)) firstIndex[groupKey] = i;
     }
-    const groups = Object.keys(counts).map(function(k) {
-      return { k: k, n: counts[k] };
+    const groups = Object.keys(counts).map(function(gk) {
+      // 表示用キーは NONE_KEY に戻す (位置区別用のサフィックスを除去)
+      const k = (gk.indexOf(NONE_KEY + '#') === 0) ? NONE_KEY : gk;
+      return { k: k, n: counts[gk], _gk: gk };
     });
     groups.sort(function(a, b) {
-      return firstIndex[a.k] - firstIndex[b.k];
+      return firstIndex[a._gk] - firstIndex[b._gk];
     });
     return groups;
   };
@@ -1078,7 +1085,7 @@ if (typeof GM_info !== 'undefined' && GM_info && GM_info.script) {
     description: GM_info.script.description
   };
 } else {
-  info.script = { name: 'IITC plugin: MOD Viewer Over head', version: '1.3.4', description: '[1.3.4] Displays MODs above portals' };
+  info.script = { name: 'IITC plugin: MOD Viewer Over head', version: '1.3.5', description: '[1.3.5] Displays MODs above portals' };
 }
 script.appendChild(document.createTextNode('(' + wrapper + ')(' + JSON.stringify(info) + ');'));
 (document.body || document.head || document.documentElement).appendChild(script);
